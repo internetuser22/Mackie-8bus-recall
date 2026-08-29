@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>8-Bus Recall</title>
+<style>
+  :root{
+    --rack:#131316;
+    --panel:#1f1f24;
+    --panel-raised:#28282f;
+    --strip:#232228;
+    --ink:#d9d4c6;
+    --ink-dim:#8a887f;
+    --line:#3a3a42;
+    --amber:#e0973f;
+    --amber-dim:#5b4022;
+    --green:#7fae6f;
+    --green-dim:#2f3d2c;
+    --red:#c8604a;
+    --red-dim:#4a2b24;
+    --paper:#e9e2cf;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--rack);
+    color:var(--ink);
+    font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+  }
+  ::-webkit-scrollbar{height:10px; width:10px;}
+  ::-webkit-scrollbar-track{background:var(--rack);}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+
+  .rack{
+    display:flex; flex-direction:column; height:100%;
+    min-height:640px;
+  }
+
+  /* ---- header ---- */
+  .headbar{
+    display:flex; align-items:center; gap:14px;
+    padding:10px 16px;
+    background:linear-gradient(180deg,var(--panel-raised),var(--panel));
+    border-bottom:1px solid var(--line);
+    flex-wrap:wrap;
+  }
+  .brand{
+    display:flex; align-items:baseline; gap:8px; margin-right:auto;
+  }
+  .brand .mark{
+    font-family:Arial Narrow,Arial,sans-serif;
+    font-weight:800; letter-spacing:2px;
+    font-size:20px; color:var(--paper);
+    text-transform:uppercase;
+  }
+  .brand .sub{
+    font-size:10px; color:var(--ink-dim); letter-spacing:1.5px;
+  }
+  .ticket{
+    font-size:10px; color:var(--amber); border:1px solid var(--amber-dim);
+    background:var(--amber-dim); padding:3px 8px; border-radius:2px;
+    letter-spacing:1px; white-space:nowrap;
+  }
+  .rude-solo{
+    font-size:10px; font-weight:700; letter-spacing:1.5px; white-space:nowrap;
+    padding:5px 10px; border-radius:2px; border:1px solid var(--line);
+    background:var(--panel-raised); color:var(--ink-dim);
+  }
+  .rude-solo.active{
+    background:var(--red); border-color:var(--red); color:#20090a;
+    animation: rudeBlink 0.5s steps(1, start) infinite;
+  }
+  @keyframes rudeBlink{ 50%{ opacity:0.15; } }
+  .field{
+    display:flex; flex-direction:column; gap:2px;
+  }
+  .field label{
+    font-size:9px; color:var(--ink-dim); letter-spacing:1px; text-transform:uppercase;
+  }
+  .field input[type=text], .field input[type=date]{
+    background:var(--rack); border:1px solid var(--line); color:var(--ink);
+    font-family:inherit; font-size:12px; padding:5px 7px; border-radius:2px;
+    width:150px;
+  }
+  .btn{
+    font-family:inherit; font-size:10px; letter-spacing:1px; text-transform:uppercase;
+    background:var(--panel-raised); color:var(--ink); border:1px solid var(--line);
+    padding:7px 12px; border-radius:2px; cursor:pointer;
+  }
+  .btn:hover{ border-color:var(--ink-dim); }
+  .btn.primary{ background:var(--amber-dim); border-color:var(--amber); color:var(--paper); }
+  .btn.danger{ background:var(--red-dim); border-color:var(--red); color:var(--paper); }
+  select.btn{ padding:7px 8px; }
+
+  .status{
+    padding:4px 16px; font-size:10px; color:var(--ink-dim);
+    background:var(--panel); border-bottom:1px solid var(--line);
+    min-height:20px;
+  }
+  .status.unsaved{ color:var(--amber); }
+
+  /* ---- body ---- */
+  .body{
+    flex:1; display:flex; overflow:hidden; min-height:0;
+  }
+  .strips{
+    display:flex; overflow-x:auto; overflow-y:auto;
+    padding:14px; gap:8px; flex:1;
+  }
+  .master-wrap{
+    flex-shrink:0; padding:14px 14px 14px 0;
+    overflow:auto;
+  }
+
+  .strip{
+    background:var(--strip); border:1px solid var(--line); border-radius:4px;
+    width:150px; flex-shrink:0; padding:8px; display:flex; flex-direction:column; gap:8px;
+  }
+  .strip.master{ width:250px; border-color:var(--amber-dim); }
+
+  .strip-head{
+    display:flex; align-items:center; justify-content:space-between; gap:4px;
+  }
+  .ch-num{
+    font-size:11px; color:var(--rack); background:var(--paper);
+    padding:1px 6px; border-radius:2px; font-weight:700;
+  }
+  .ch-name{
+    background:transparent; border:none; border-bottom:1px dashed var(--line);
+    color:var(--ink); font-family:inherit; font-size:11px; width:100%;
+    padding:2px 0; text-align:right;
+  }
+  .ch-name:focus{ outline:none; border-bottom-color:var(--amber); }
+
+  .notes-btn{
+    background:none; border:1px solid var(--line); color:var(--ink-dim);
+    width:20px; height:20px; border-radius:2px; font-size:10px; cursor:pointer; flex-shrink:0;
+  }
+  .notes-btn.has-note{ border-color:var(--amber); color:var(--amber); }
+
+  .row-label{
+    font-size:8px; color:var(--ink-dim); letter-spacing:1px; text-transform:uppercase;
+    display:flex; justify-content:space-between;
+  }
+  .row-label span.val{ color:var(--ink); }
+  .val-input{
+    font-family:inherit; font-size:8px; color:var(--ink);
+    background:transparent; border:none; border-bottom:1px dashed transparent;
+    text-align:right; width:52px; padding:0; margin:0;
+  }
+  .val-input:hover{ border-bottom-color:var(--ink-dim); }
+  .val-input:focus{ outline:none; border-bottom-color:var(--amber); color:var(--amber); }
+  .fader-val .val-input{ font-size:9px; text-align:center; width:56px; }
+
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:14px;
+    background:transparent; cursor:pointer; margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px; background:var(--line); border-radius:2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:11px; height:11px; margin-top:-4px;
+    background:var(--amber); border-radius:50%; border:1px solid #000a;
+  }
+  input[type=range]::-moz-range-track{ height:3px; background:var(--line); border-radius:2px; }
+  input[type=range]::-moz-range-thumb{ width:11px; height:11px; background:var(--amber); border-radius:50%; border:none; }
+
+  .eq-block{
+    border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    padding:6px 0; display:flex; flex-direction:column; gap:5px;
+  }
+  .eq-block .row-label{ margin-bottom:-2px; }
+
+  .toggle-row{ display:flex; gap:4px; }
+  .toggle{
+    flex:1; font-size:8px; letter-spacing:0.5px; text-align:center; padding:4px 2px;
+    background:var(--panel); border:1px solid var(--line); color:var(--ink-dim);
+    border-radius:2px; cursor:pointer; user-select:none;
+  }
+  .toggle.on{ background:var(--green-dim); border-color:var(--green); color:var(--green); }
+  .toggle.on.mute{ background:var(--amber-dim); border-color:var(--amber); color:var(--amber); }
+  .toggle.on.solo{ background:var(--red-dim); border-color:var(--red); color:var(--red); }
+
+  .aux-grid{ display:flex; flex-direction:column; gap:5px; }
+
+  .fader-area{
+    display:flex; align-items:flex-end; gap:8px; padding-top:2px;
+  }
+  .fader-col{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  .fader-track{
+    height:120px; width:26px; display:flex; align-items:center; justify-content:center;
+    position:relative;
+  }
+  .fader-track input[type=range]{
+    width:120px; transform:rotate(-90deg);
+  }
+  .fader-track input[type=range]::-webkit-slider-thumb{ width:16px; height:16px; margin-top:-6.5px; border-radius:2px; }
+  .fader-track.small{ height:90px; width:20px; }
+  .fader-track.small input[type=range]{ width:90px; }
+  .fader-val{ font-size:9px; color:var(--ink); }
+  .toggle.mini{ padding:2px 4px; font-size:7px; width:100%; }
+
+  .assign-chips{ display:flex; flex-wrap:wrap; gap:3px; }
+  .chip{
+    font-size:8px; padding:3px 5px; border-radius:2px; border:1px solid var(--line);
+    color:var(--ink-dim); cursor:pointer; background:var(--panel);
+  }
+  .chip.on{ background:var(--green-dim); border-color:var(--green); color:var(--green); }
+
+  .pair-label{
+    text-align:center; font-size:8px; color:var(--ink-dim); letter-spacing:1px;
+  }
+
+  .master-grid{ display:flex; flex-direction:column; gap:10px; }
+  .master-title{
+    font-size:9px; color:var(--ink-dim); letter-spacing:1.5px; text-transform:uppercase;
+    border-bottom:1px solid var(--line); padding-bottom:4px;
+  }
+
+  /* notes popover */
+  .notes-pop{
+    position:fixed; z-index:50; background:var(--paper); color:#2a2620;
+    width:210px; padding:10px; border-radius:3px; box-shadow:0 8px 24px #000a;
+    font-family:'JetBrains Mono',monospace; font-size:11px;
+  }
+  .notes-pop textarea{
+    width:100%; height:70px; resize:vertical; font-family:inherit; font-size:11px;
+    border:1px solid #b8ae90; padding:5px; box-sizing:border-box;
+  }
+  .notes-pop .np-head{ display:flex; justify-content:space-between; margin-bottom:6px; font-weight:700; letter-spacing:0.5px;}
+  .notes-pop .np-close{ cursor:pointer; border:none; background:none; font-size:13px; }
+
+  .empty-hint{
+    color:var(--ink-dim); font-size:11px; padding:20px; text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<div class="rack">
+  <div class="headbar">
+    <div class="brand">
+      <span class="mark">8-Bus Recall</span>
+      <span class="sub">Session Settings</span>
+    </div>
+    <div class="field">
+      <label>Session</label>
+      <input type="text" id="sessionName" placeholder="Untitled session">
+    </div>
+    <div class="field">
+      <label>Date</label>
+      <input type="date" id="sessionDate">
+    </div>
+    <button class="btn primary" id="saveBtn">Save</button>
+    <select class="btn" id="loadSelect"><option value="">Recall…</option></select>
+    <button class="btn" id="newBtn">New</button>
+    <button class="btn danger" id="deleteBtn">Delete</button>
+    <button class="btn" id="exportBtn">Export All</button>
+    <button class="btn" id="importBtn">Import</button>
+    <input type="file" id="importFile" accept="application/json" style="display:none">
+    <div class="rude-solo" id="rudeSolo">RUDE SOLO</div>
+    <div class="ticket" id="ticket">TICKET —</div>
+  </div>
+  <div class="status" id="statusLine">Ready.</div>
+
+  <div class="body">
+    <div class="strips" id="strips"></div>
+    <div class="master-wrap">
+      <div class="strip master" id="masterStrip"></div>
+    </div>
+  </div>
+</div>
+
+<div id="notesLayer"></div>
+
+<script>
+(function(){
+  const CH_COUNT = 24;
+  const AUX_COUNT = 4;
+
+  function defaultChannel(i){
+    return {
+      name: 'CH ' + (i+1),
+      trim: 0,          // 0-50 dB
+      lowCut: false,
+      eqIn: true,
+      hi: 0, lo: 0,                              // -15..+15 shelves
+      loMidFreq: 250, loMid: 0,                  // 45-3000 Hz, -15..+15
+      hiMidFreq: 3000, hiMid: 0, hiMidQ: 2.0,    // 500-18000 Hz, -15..+15, Q 3 (left) to 1/12 (right)
+      pan: 0,             // -100..100
+      aux: new Array(AUX_COUNT).fill(0), // 0-100 position, -inf..+15dB
+      level: 80,           // 0-100 position, -inf..+10dB (80 = unity)
+      mute: false,
+      solo: false,
+      bus: [false,false,false,false],   // 1-2, 3-4, 5-6, 7-8
+      toLR: false,
+      mixBOn: false, mixBLevel: 0, mixBPan: 0,   // Mix-B has its own independent send level/pan; 0 = -inf (off)
+      notes: ''
+    };
+  }
+  function defaultMaster(){
+    return {
+      auxReturns: [0,0,0,0],
+      controlRoom: 70,
+      busLevels: [80,80,80,80],
+      busToLR: [false,false,false,false],   // assign each bus into the L/R mix
+      mainLevel: 80,
+      mixBSendLevel: 0, mixBSendToLR: false,  // Mix-B bus send to L/R mix; 0 = -inf (off)
+      auxSends: [0,0,0,0]                     // master aux send levels, -inf..+15dB
+    };
+  }
+  function freshState(){
+    return {
+      channels: Array.from({length:CH_COUNT}, (_,i)=>defaultChannel(i)),
+      master: defaultMaster()
+    };
+  }
+
+  let state = freshState();
+  let dirty = false;
+  let currentSessionKey = null;
+
+  const $ = (sel, root) => (root||document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root||document).querySelectorAll(sel));
+
+  const stripsEl = $('#strips');
+  const masterEl = $('#masterStrip');
+  const statusEl = $('#statusLine');
+  const ticketEl = $('#ticket');
+  const nameInput = $('#sessionName');
+  const dateInput = $('#sessionDate');
+  const loadSelect = $('#loadSelect');
+
+  function fmtDb(v){ return (v>0?'+':'') + v; }
+  function fmtHz(v){ return v>=1000 ? (v/1000).toFixed(v%1000===0?0:1)+'k' : Math.round(v); }
+  function fmtPan(v){
+    if (v===0) return 'C';
+    return v<0 ? 'L'+Math.abs(v) : 'R'+v;
+  }
+  function pairLabel(i){
+    const n = Math.floor(i/2)*2 + 1;
+    return n + '-' + (n+1);
+  }
+
+  // ---- fader-law dB mapping ----
+  // pos: 0-100 slider position. topDb: dB value at top of travel.
+  // unityPos: slider position representing 0 dB. Below unityPos, taper down to -inf at 0.
+  function faderDb(pos, topDb, unityPos){
+    if (pos <= 0) return -Infinity;
+    if (pos >= unityPos){
+      return (pos - unityPos) / (100 - unityPos) * topDb;
+    }
+    return 40 * Math.log10(pos / unityPos);
+  }
+  function fmtFaderDb(pos, topDb, unityPos){
+    const db = faderDb(pos, topDb, unityPos);
+    if (db === -Infinity) return '\u2212\u221e';
+    return (db>0?'+':'') + db.toFixed(1) + ' dB';
+  }
+  const FADER_TOP = 10, FADER_UNITY = 80;   // channel/bus/L-R faders: -inf..+10dB
+  const AUX_TOP = 15, AUX_UNITY = 75;       // aux sends: -inf..+15dB
+  const RET_TOP = 20, RET_UNITY = 70;       // aux returns: -inf..+20dB
+
+  // inverse of faderDb: given a dB value, find the slider position
+  function dbToFaderPos(db, topDb, unityPos){
+    if (db === -Infinity || db <= -100) return 0;
+    if (db >= 0){
+      const pos = unityPos + (db/topDb) * (100-unityPos);
+      return Math.max(0, Math.min(100, pos));
+    }
+    const pos = unityPos * Math.pow(10, db/40);
+    return Math.max(0, Math.min(100, pos));
+  }
+  // parse whatever someone types into a level field: "3", "+3", "-6dB", "-inf", "off"...
+  function parseDbInput(str){
+    const s = (str || '').trim().toLowerCase();
+    if (!s) return null;
+    if (s.includes('inf') || s === 'off' || s === '\u2212\u221e' || s === '-\u221e') return -Infinity;
+    const num = parseFloat(s.replace(/db/g,'').replace(/\s/g,''));
+    return isNaN(num) ? null : num;
+  }
+  // sets a "show" element's displayed value, whether it's a plain span or an editable input
+  function setShowValue(el, text){
+    if (!el) return;
+    if (el.tagName === 'INPUT') el.value = text; else el.textContent = text;
+  }
+  // markup for an editable dB value field, used for every fader/send/return level
+  function valInput(key, topDb, unityPos, text){
+    const editsKey = key.replace(/^m-/, '');
+    return `<input class="val-input" type="text" inputmode="decimal" data-show="${key}" data-edits="${editsKey}" data-topdb="${topDb}" data-unity="${unityPos}" value="${text}">`;
+  }
+
+  function setStatus(msg, unsaved){
+    statusEl.textContent = msg;
+    statusEl.classList.toggle('unsaved', !!unsaved);
+  }
+  function markDirty(){
+    dirty = true;
+    setStatus('Unsaved changes' + (currentSessionKey ? ' — ' + currentSessionKey : ''), true);
+  }
+
+  // ---------- render channel strip ----------
+  function renderStrip(i){
+    const c = state.channels[i];
+    const el = document.createElement('div');
+    el.className = 'strip';
+    el.dataset.ch = i;
+    el.innerHTML = `
+      <div class="strip-head">
+        <span class="ch-num">${i+1}</span>
+        <input class="ch-name" data-f="name" value="${escapeHtml(c.name)}">
+        <button class="notes-btn" data-act="notes" title="Track comments">✎</button>
+      </div>
+
+      <div>
+        <div class="row-label">TRIM <span class="val" data-show="trim">${c.trim} dB</span></div>
+        <input type="range" min="0" max="50" step="1" data-f="trim" value="${c.trim}">
+      </div>
+
+      <div class="aux-grid">
+        ${Array.from({length:AUX_COUNT}, (_,a)=>`
+          <div>
+            <div class="row-label">AUX ${a+1} ${valInput('aux'+a, AUX_TOP, AUX_UNITY, fmtFaderDb(c.aux[a], AUX_TOP, AUX_UNITY))}</div>
+            <input type="range" min="0" max="100" step="1" data-f="aux${a}" value="${c.aux[a]}">
+          </div>`).join('')}
+      </div>
+
+      <div class="eq-block">
+        <div class="row-label">HI MID FREQ <span class="val" data-show="hiMidFreq">${fmtHz(c.hiMidFreq)}Hz</span></div>
+        <input type="range" min="500" max="18000" step="50" data-f="hiMidFreq" value="${c.hiMidFreq}">
+        <div class="row-label">HI MID Q <span class="val" data-show="hiMidQ">${c.hiMidQ.toFixed(2)}</span></div>
+        <input type="range" min="0.0833" max="3" step="0.001" style="direction:rtl;" data-f="hiMidQ" value="${c.hiMidQ}">
+        <div class="row-label">HI MID <span class="val" data-show="hiMid">${fmtDb(c.hiMid)}</span></div>
+        <input type="range" min="-15" max="15" step="1" data-f="hiMid" value="${c.hiMid}">
+
+        <div class="row-label">LO MID FREQ <span class="val" data-show="loMidFreq">${fmtHz(c.loMidFreq)}Hz</span></div>
+        <input type="range" min="45" max="3000" step="5" data-f="loMidFreq" value="${c.loMidFreq}">
+        <div class="row-label">LO MID <span class="val" data-show="loMid">${fmtDb(c.loMid)}</span></div>
+        <input type="range" min="-15" max="15" step="1" data-f="loMid" value="${c.loMid}">
+
+        <div class="row-label">HI SHELF <span class="val" data-show="hi">${fmtDb(c.hi)}</span></div>
+        <input type="range" min="-15" max="15" step="1" data-f="hi" value="${c.hi}">
+
+        <div class="row-label">LO SHELF <span class="val" data-show="lo">${fmtDb(c.lo)}</span></div>
+        <input type="range" min="-15" max="15" step="1" data-f="lo" value="${c.lo}">
+
+        <div class="toggle-row" style="margin-top:2px;">
+          <div class="toggle" data-t="lowCut">LOW CUT 75Hz</div>
+        </div>
+      </div>
+
+      <div class="eq-block" style="border-top:none;">
+        <div class="row-label">MIX-B <span class="val"></span></div>
+        <div class="toggle-row">
+          <div class="toggle" data-t="mixBOn">MIX-B ON</div>
+        </div>
+        <div class="row-label">MIX-B PAN <span class="val" data-show="mixBPan">${fmtPan(c.mixBPan)}</span></div>
+        <input type="range" min="-100" max="100" step="10" data-f="mixBPan" value="${c.mixBPan}">
+        <div class="row-label">MIX-B LEVEL ${valInput('mixBLevel', AUX_TOP, AUX_UNITY, fmtFaderDb(c.mixBLevel, AUX_TOP, AUX_UNITY))}</div>
+        <input type="range" min="0" max="100" step="1" data-f="mixBLevel" value="${c.mixBLevel}">
+      </div>
+
+      <div>
+        <div class="row-label">PAN <span class="val" data-show="pan">${fmtPan(c.pan)}</span></div>
+        <input type="range" min="-100" max="100" step="10" data-f="pan" value="${c.pan}">
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle" data-t="mute">MUTE</div>
+        <div class="toggle" data-t="solo">SOLO</div>
+      </div>
+
+      <div class="fader-area">
+        <div class="fader-col">
+          <div class="fader-track"><input type="range" min="0" max="100" step="1" data-f="level" value="${c.level}"></div>
+          <div class="fader-val">${valInput('level', FADER_TOP, FADER_UNITY, fmtFaderDb(c.level, FADER_TOP, FADER_UNITY))}</div>
+        </div>
+      </div>
+
+      <div class="row-label">BUS ASSIGN</div>
+      <div class="assign-chips">
+        ${['1-2','3-4','5-6','7-8'].map((lbl,b)=>`<div class="chip" data-bus="${b}">${lbl}</div>`).join('')}
+      </div>
+      <div class="assign-chips">
+        <div class="chip" data-t="toLR">L/R</div>
+      </div>
+    `;
+    stripsEl.appendChild(el);
+  }
+
+  function renderMaster(){
+    const m = state.master;
+    const busLabels = ['1-2','3-4','5-6','7-8'];
+    masterEl.innerHTML = `
+      <div class="master-grid">
+        <div class="master-title">Bus Masters</div>
+        <div class="fader-area" style="justify-content:space-between;">
+          ${busLabels.map((lbl,b)=>`
+            <div class="fader-col">
+              <div class="fader-track small"><input type="range" min="0" max="100" step="1" data-mf="bus${b}" value="${m.busLevels[b]}"></div>
+              <div class="fader-val">${valInput('m-bus'+b, FADER_TOP, FADER_UNITY, fmtFaderDb(m.busLevels[b], FADER_TOP, FADER_UNITY))}</div>
+              <div class="pair-label">${lbl}</div>
+              <div class="toggle mini" data-mt="busLR${b}">L/R</div>
+            </div>`).join('')}
+        </div>
+
+        <div class="master-title">L/R Mix</div>
+        <div class="fader-area" style="justify-content:center;">
+          <div class="fader-col">
+            <div class="fader-track"><input type="range" min="0" max="100" step="1" data-mf="mainLevel" value="${m.mainLevel}"></div>
+            <div class="fader-val">${valInput('m-mainLevel', FADER_TOP, FADER_UNITY, fmtFaderDb(m.mainLevel, FADER_TOP, FADER_UNITY))}</div>
+          </div>
+        </div>
+
+        <div class="master-title">Mix-B Send</div>
+        <div>
+          <div class="row-label">SEND ${valInput('m-mixBSendLevel', AUX_TOP, AUX_UNITY, fmtFaderDb(m.mixBSendLevel, AUX_TOP, AUX_UNITY))}</div>
+          <input type="range" min="0" max="100" step="1" data-mf="mixBSendLevel" value="${m.mixBSendLevel}">
+        </div>
+        <div class="assign-chips">
+          <div class="chip" data-mt="mixBSendToLR">L/R</div>
+        </div>
+
+        <div class="master-title">Control Room</div>
+        <div>
+          <div class="row-label">CONTROL RM <span class="val" data-show="m-controlRoom">${m.controlRoom}</span></div>
+          <input type="range" min="0" max="100" step="1" data-mf="controlRoom" value="${m.controlRoom}">
+        </div>
+
+        <div class="master-title">Aux Sends</div>
+        ${Array.from({length:4}, (_,a)=>`
+          <div>
+            <div class="row-label">SEND ${a+1} ${valInput('m-send'+a, AUX_TOP, AUX_UNITY, fmtFaderDb(m.auxSends[a], AUX_TOP, AUX_UNITY))}</div>
+            <input type="range" min="0" max="100" step="1" data-mf="send${a}" value="${m.auxSends[a]}">
+          </div>`).join('')}
+
+        <div class="master-title">Aux Returns</div>
+        ${Array.from({length:4}, (_,a)=>`
+          <div>
+            <div class="row-label">RETURN ${a+1} ${valInput('m-ret'+a, RET_TOP, RET_UNITY, fmtFaderDb(m.auxReturns[a], RET_TOP, RET_UNITY))}</div>
+            <input type="range" min="0" max="100" step="1" data-mf="ret${a}" value="${m.auxReturns[a]}">
+          </div>`).join('')}
+      </div>
+    `;
+  }
+
+  function renderAll(){
+    stripsEl.innerHTML = '';
+    for (let i=0;i<CH_COUNT;i++) renderStrip(i);
+    renderMaster();
+    syncToggleClasses();
+  }
+
+  function syncToggleClasses(){
+    $$('.strip[data-ch]').forEach(el=>{
+      const c = state.channels[+el.dataset.ch];
+      $('[data-t="lowCut"]', el).classList.toggle('on', c.lowCut);
+      const muteEl = $('[data-t="mute"]', el); muteEl.classList.toggle('on', c.mute); muteEl.classList.toggle('mute', c.mute);
+      const soloEl = $('[data-t="solo"]', el); soloEl.classList.toggle('on', c.solo); soloEl.classList.toggle('solo', c.solo);
+      $('[data-t="toLR"]', el).classList.toggle('on', c.toLR);
+      $('[data-t="mixBOn"]', el).classList.toggle('on', c.mixBOn);
+      $$('[data-bus]', el).forEach(chip => chip.classList.toggle('on', c.bus[+chip.dataset.bus]));
+      const nb = $('.notes-btn', el); nb.classList.toggle('has-note', !!c.notes.trim());
+    });
+    const m = state.master;
+    m.busToLR.forEach((on, idx) => {
+      const el = $('[data-mt="busLR'+idx+'"]', masterEl);
+      if (el) el.classList.toggle('on', on);
+    });
+    $('[data-mt="mixBSendToLR"]', masterEl).classList.toggle('on', m.mixBSendToLR);
+
+    const anySolo = state.channels.some(c => c.solo);
+    const rude = document.getElementById('rudeSolo');
+    if (rude) rude.classList.toggle('active', anySolo);
+  }
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------- event delegation ----------
+  stripsEl.addEventListener('input', e => {
+    const el = e.target.closest('.strip');
+    if (!el) return;
+    const i = +el.dataset.ch;
+    const c = state.channels[i];
+    const f = e.target.dataset.f;
+    if (!f) return;
+    let v = e.target.value;
+    if (f === 'name'){
+      c.name = v;
+    } else if (f.startsWith('aux')){
+      const idx = +f.slice(3);
+      c.aux[idx] = parseFloat(v);
+      setShowValue($('[data-show="'+f+'"]', el), fmtFaderDb(c.aux[idx], AUX_TOP, AUX_UNITY));
+    } else {
+      const num = parseFloat(v);
+      c[f] = num;
+      const show = $('[data-show="'+f+'"]', el);
+      if (show){
+        if (f==='trim') show.textContent = num + ' dB';
+        else if (f==='hi'||f==='lo'||f==='hiMid'||f==='loMid') show.textContent = fmtDb(num);
+        else if (f==='hiMidFreq'||f==='loMidFreq') show.textContent = fmtHz(num)+'Hz';
+        else if (f==='hiMidQ') show.textContent = num.toFixed(2);
+        else if (f==='pan'||f==='mixBPan') show.textContent = fmtPan(num);
+        else if (f==='level') setShowValue(show, fmtFaderDb(num, FADER_TOP, FADER_UNITY));
+        else if (f==='mixBLevel') setShowValue(show, fmtFaderDb(num, AUX_TOP, AUX_UNITY));
+        else show.textContent = num;
+      }
+    }
+    markDirty();
+  });
+
+  stripsEl.addEventListener('click', e => {
+    const busChip = e.target.closest('[data-bus]');
+    const toggle = e.target.closest('[data-t]');
+    const notesBtn = e.target.closest('[data-act="notes"]');
+    const stripEl = e.target.closest('.strip');
+    if (!stripEl) return;
+    const i = +stripEl.dataset.ch;
+    const c = state.channels[i];
+
+    if (notesBtn){ openNotes(i, notesBtn); return; }
+    if (busChip){
+      const idx = +busChip.dataset.bus;
+      c.bus[idx] = !c.bus[idx];
+      syncToggleClasses();
+      markDirty();
+      return;
+    }
+    if (toggle){
+      const key = toggle.dataset.t;
+      c[key] = !c[key];
+      syncToggleClasses();
+      markDirty();
+    }
+  });
+
+  masterEl.addEventListener('input', e => {
+    const f = e.target.dataset.mf;
+    if (!f) return;
+    const m = state.master;
+    if (f.startsWith('ret')){
+      const idx = +f.slice(3);
+      m.auxReturns[idx] = parseFloat(e.target.value);
+      setShowValue($('[data-show="m-'+f+'"]'), fmtFaderDb(m.auxReturns[idx], RET_TOP, RET_UNITY));
+    } else if (f.startsWith('send')){
+      const idx = +f.slice(4);
+      m.auxSends[idx] = parseFloat(e.target.value);
+      setShowValue($('[data-show="m-'+f+'"]'), fmtFaderDb(m.auxSends[idx], AUX_TOP, AUX_UNITY));
+    } else if (f.startsWith('bus')){
+      const idx = +f.slice(3);
+      m.busLevels[idx] = parseFloat(e.target.value);
+      setShowValue($('[data-show="m-'+f+'"]'), fmtFaderDb(m.busLevels[idx], FADER_TOP, FADER_UNITY));
+    } else if (f === 'mainLevel'){
+      m.mainLevel = parseFloat(e.target.value);
+      setShowValue($('[data-show="m-mainLevel"]'), fmtFaderDb(m.mainLevel, FADER_TOP, FADER_UNITY));
+    } else if (f === 'mixBSendLevel'){
+      m.mixBSendLevel = parseFloat(e.target.value);
+      setShowValue($('[data-show="m-mixBSendLevel"]'), fmtFaderDb(m.mixBSendLevel, AUX_TOP, AUX_UNITY));
+    } else {
+      m[f] = parseFloat(e.target.value);
+      const show = $('[data-show="m-'+f+'"]');
+      if (show) show.textContent = m[f];
+    }
+    markDirty();
+  });
+  masterEl.addEventListener('click', e => {
+    const t = e.target.closest('[data-mt]');
+    if (!t) return;
+    const key = t.dataset.mt;
+    const m = state.master;
+    if (key.startsWith('busLR')){
+      const idx = +key.slice(5);
+      m.busToLR[idx] = !m.busToLR[idx];
+    } else {
+      m[key] = !m[key];
+    }
+    syncToggleClasses();
+    markDirty();
+  });
+
+  // ---------- typed dB entry for fader/send/return levels ----------
+  function commitValInput(inputEl){
+    const key = inputEl.dataset.edits;
+    const topDb = parseFloat(inputEl.dataset.topdb);
+    const unity = parseFloat(inputEl.dataset.unity);
+    const scope = inputEl.closest('.strip') || masterEl;
+    const slider = scope.querySelector('[data-f="'+key+'"], [data-mf="'+key+'"]');
+    const db = parseDbInput(inputEl.value);
+    if (db === null){
+      if (slider) slider.dispatchEvent(new Event('input', {bubbles:true})); // just re-render current value
+      return;
+    }
+    const pos = dbToFaderPos(db, topDb, unity);
+    if (slider){
+      slider.value = pos;
+      slider.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+  }
+  function wireValInputs(container){
+    container.addEventListener('change', e => {
+      if (e.target.classList && e.target.classList.contains('val-input')) commitValInput(e.target);
+    });
+    container.addEventListener('keydown', e => {
+      if (e.target.classList && e.target.classList.contains('val-input') && e.key === 'Enter'){
+        e.preventDefault();
+        commitValInput(e.target);
+        e.target.blur();
+      }
+    });
+    container.addEventListener('focus', e => {
+      if (e.target.classList && e.target.classList.contains('val-input')) e.target.select();
+    }, true);
+  }
+  wireValInputs(stripsEl);
+  wireValInputs(masterEl);
+
+  // ---------- notes popover ----------
+  function openNotes(i, anchorEl){
+    document.querySelectorAll('.notes-pop').forEach(n=>n.remove());
+    const c = state.channels[i];
+    const rect = anchorEl.getBoundingClientRect();
+    const pop = document.createElement('div');
+    pop.className = 'notes-pop';
+    pop.style.top = Math.min(rect.bottom+6, window.innerHeight-160) + 'px';
+    pop.style.left = Math.min(rect.left, window.innerWidth-230) + 'px';
+    pop.innerHTML = `
+      <div class="np-head"><span>TK ${i+1} — ${escapeHtml(c.name)}</span><button class="np-close">✕</button></div>
+      <textarea placeholder="Track comments…">${escapeHtml(c.notes)}</textarea>
+    `;
+    document.getElementById('notesLayer').appendChild(pop);
+    const ta = $('textarea', pop);
+    ta.focus();
+    ta.addEventListener('input', ()=>{ c.notes = ta.value; markDirty(); syncToggleClasses(); });
+    $('.np-close', pop).addEventListener('click', ()=>pop.remove());
+    setTimeout(()=>{
+      document.addEventListener('click', function outside(ev){
+        if (!pop.contains(ev.target) && ev.target !== anchorEl){
+          pop.remove();
+          document.removeEventListener('click', outside);
+        }
+      });
+    }, 0);
+  }
+
+  // ---------- storage (browser localStorage, so this works as a plain local file) ----------
+  const LS_PREFIX = '8bus-recall:';
+  const localStore = {
+    async get(key){
+      const raw = localStorage.getItem(LS_PREFIX + key);
+      if (raw === null) return null;
+      return { key, value: raw };
+    },
+    async set(key, value){
+      localStorage.setItem(LS_PREFIX + key, value);
+      return { key, value };
+    },
+    async delete(key){
+      localStorage.removeItem(LS_PREFIX + key);
+      return { key, deleted: true };
+    }
+  };
+
+  const INDEX_KEY = 'session-index';
+
+  async function loadIndex(){
+    try{
+      const r = await localStore.get(INDEX_KEY);
+      return r ? JSON.parse(r.value) : [];
+    }catch(err){ return []; }
+  }
+  async function saveIndex(list){
+    try{ await localStore.set(INDEX_KEY, JSON.stringify(list)); }
+    catch(err){ console.error('index save failed', err); }
+  }
+  function keyFor(name){
+    const slug = name.trim().toLowerCase()
+      .replace(/['"]/g, '')
+      .replace(/[\\/]/g, '-')
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9\-_.]/g, '')
+      .slice(0, 140);
+    return 'session-data:' + (slug || 'untitled');
+  }
+
+  async function refreshLoadSelect(){
+    const idx = await loadIndex();
+    loadSelect.innerHTML = '<option value="">Recall…</option>' +
+      idx.slice().sort((a,b)=> (b.savedAt||'').localeCompare(a.savedAt||''))
+        .map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+  }
+
+  async function nextTicketNumber(){
+    try{
+      const r = await localStore.get('ticket-counter');
+      const n = r ? (parseInt(r.value,10)+1) : 1;
+      await localStore.set('ticket-counter', String(n));
+      return n;
+    }catch(err){ return '—'; }
+  }
+
+  async function doSave(){
+    if (typeof localStorage === 'undefined'){
+      setStatus('This browser doesn\u2019t support local storage — sessions can\u2019t be saved here.', true);
+      return;
+    }
+    let name = nameInput.value.trim();
+    if (!name){
+      name = prompt('Name this session:', 'Session ' + new Date().toISOString().slice(0,10));
+      if (!name) return;
+      nameInput.value = name;
+    }
+    setStatus('Saving…');
+    const payload = {
+      name,
+      date: dateInput.value,
+      savedAt: new Date().toISOString(),
+      state
+    };
+    try{
+      const res = await localStore.set(keyFor(name), JSON.stringify(payload));
+      if (!res) throw new Error('write returned null');
+      const idx = await loadIndex();
+      const filtered = idx.filter(s => s.name !== name);
+      filtered.push({name, savedAt: payload.savedAt});
+      await saveIndex(filtered);
+      currentSessionKey = name;
+      dirty = false;
+      const ticket = await nextTicketNumber();
+      ticketEl.textContent = 'TICKET #' + String(ticket).padStart(4,'0');
+      setStatus('Saved “' + name + '” at ' + new Date().toLocaleTimeString());
+      await refreshLoadSelect();
+      loadSelect.value = name;
+    }catch(err){
+      const reason = (err && err.message) ? err.message : 'unknown error';
+      setStatus('Save failed: ' + reason, true);
+      console.error(err);
+    }
+  }
+
+  async function doLoad(name){
+    if (!name) return;
+    setStatus('Loading “' + name + '”…');
+    try{
+      const r = await localStore.get(keyFor(name));
+      if (!r) throw new Error('not found');
+      const payload = JSON.parse(r.value);
+      state = payload.state;
+      nameInput.value = payload.name;
+      dateInput.value = payload.date || '';
+      currentSessionKey = name;
+      dirty = false;
+      renderAll();
+      setStatus('Recalled “' + name + '” (saved ' + new Date(payload.savedAt).toLocaleString() + ')');
+    }catch(err){
+      setStatus('Could not recall that session.', true);
+      console.error(err);
+    }
+  }
+
+  async function doDelete(){
+    const name = nameInput.value.trim() || loadSelect.value;
+    if (!name){ setStatus('Nothing to delete — no session selected.', true); return; }
+    if (!confirm('Delete session “' + name + '”? This cannot be undone.')) return;
+    try{
+      const r = await localStore.get(keyFor(name));
+      if (r) await localStore.delete(keyFor(name));
+      const idx = await loadIndex();
+      await saveIndex(idx.filter(s => s.name !== name));
+      await refreshLoadSelect();
+      setStatus('Deleted “' + name + '”.');
+      if (currentSessionKey === name){ currentSessionKey = null; }
+    }catch(err){
+      setStatus('Delete failed.', true);
+      console.error(err);
+    }
+  }
+
+  function doNew(){
+    if (dirty && !confirm('Discard unsaved changes and start a new session?')) return;
+    state = freshState();
+    nameInput.value = '';
+    dateInput.value = '';
+    currentSessionKey = null;
+    dirty = false;
+    renderAll();
+    setStatus('New blank session.');
+  }
+
+  async function doExportAll(){
+    try{
+      const idx = await loadIndex();
+      if (!idx.length){ setStatus('Nothing to export — no saved sessions yet.', true); return; }
+      const bundle = { exportedAt: new Date().toISOString(), sessions: [] };
+      for (const s of idx){
+        const r = await localStore.get(keyFor(s.name));
+        if (r) bundle.sessions.push(JSON.parse(r.value));
+      }
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '8bus-sessions-' + new Date().toISOString().slice(0,10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatus('Exported ' + bundle.sessions.length + ' session(s) to a file.');
+    }catch(err){
+      setStatus('Export failed: ' + (err && err.message ? err.message : 'unknown error'), true);
+      console.error(err);
+    }
+  }
+
+  async function doImportFile(file){
+    try{
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const sessions = Array.isArray(data.sessions) ? data.sessions : (data.state ? [data] : []);
+      if (!sessions.length) throw new Error('no sessions found in that file');
+      const idx = await loadIndex();
+      let count = 0;
+      for (const payload of sessions){
+        if (!payload || !payload.name || !payload.state) continue;
+        await localStore.set(keyFor(payload.name), JSON.stringify(payload));
+        const filtered = idx.filter(s => s.name !== payload.name);
+        filtered.push({name: payload.name, savedAt: payload.savedAt || new Date().toISOString()});
+        idx.length = 0;
+        idx.push(...filtered);
+        count++;
+      }
+      await saveIndex(idx);
+      await refreshLoadSelect();
+      setStatus('Imported ' + count + ' session(s) into this browser.');
+    }catch(err){
+      setStatus('Import failed: ' + (err && err.message ? err.message : 'invalid file'), true);
+      console.error(err);
+    }
+  }
+
+  $('#saveBtn').addEventListener('click', doSave);
+  $('#deleteBtn').addEventListener('click', doDelete);
+  $('#newBtn').addEventListener('click', doNew);
+  $('#exportBtn').addEventListener('click', doExportAll);
+  $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (file) doImportFile(file);
+    e.target.value = '';
+  });
+  loadSelect.addEventListener('change', e => doLoad(e.target.value));
+
+  // ---------- init ----------
+  (async function init(){
+    dateInput.value = new Date().toISOString().slice(0,10);
+    renderAll();
+    await refreshLoadSelect();
+    const idx = await loadIndex();
+    setStatus(idx.length ? 'Ready. ' + idx.length + ' saved session(s) available.' : 'Ready. No saved sessions yet — set your levels and hit Save.');
+  })();
+})();
+</script>
+</body>
+</html>
