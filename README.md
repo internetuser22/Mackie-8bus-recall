@@ -30,6 +30,6 @@ Since it's a static file with no server dependency, you can serve it with GitHub
 
 1. Push this repo to GitHub.
 2. In the repo's **Settings → Pages**, set the source to your default branch, root folder.
-3. GitHub will give you a URL like `https://internetuser22.github.io/Mackie-8bus-recall/8bus_recall.html`.
+3. GitHub will give you a URL like `https://internetuser22.github.io/Mackie-8bus-recall/`.
 
 Anyone who opens that link gets their own local sessions (stored in their own browser) — nothing is shared between visitors.
